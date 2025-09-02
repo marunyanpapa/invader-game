@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>インベーダーゲーム</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 20px;
+            background-color: #000;
+            color: #0f0;
+            font-family: 'Press Start 2P', cursive;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        @font-face {
+            font-family: 'Press Start 2P';
+            src: url('https://fonts.gstatic.com/s/pressstart2p/v15/87_MR-hjoVjU7t0sOq41tW1eD-s.woff2') format('woff2');
+        }
+
+        canvas {
+            background-color: #000;
+            border: 2px solid #0f0;
+            box-shadow: 0 0 10px #0f0;
+        }
+
+        .game-header, .game-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 1040px;
+            margin: 0 auto;
+            font-size: 1.2rem;
+        }
+        .game-header {
+            margin-bottom: 10px;
+        }
+        .game-footer {
+            margin-top: 10px;
+        }
+
+        .message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.8);
+            border: 2px solid #0f0;
+            padding: 20px;
+            text-align: center;
+            display: none;
+            z-index: 10;
+            width: 500px;
+        }
+
+        .message-box h2 {
+            font-size: 2rem;
+            margin-bottom: 15px;
+            text-shadow: 0 0 5px #0f0;
+        }
+
+        #difficultyScreen h2 {
+            text-shadow: none;
+        }
+        
+        .message-box input {
+            padding: 5px;
+            margin: 10px 0;
+            border: 1px solid #0f0;
+            background-color: #000;
+            color: #0f0;
+            text-align: center;
+        }
+        
+        .button {
+            padding: 10px 20px;
+            margin: 5px;
+            background-color: #0f0;
+            color: #000;
+            border: none;
+            cursor: pointer;
+            font-family: 'Press Start 2P', cursive;
+            border-radius: 5px;
+            box-shadow: 0 0 5px #0f0;
+            transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        
+        .button:hover {
+            transform: scale(1.05);
+            background-color: #00ff00;
+            box-shadow: 0 0 15px #00ff00;
+        }
+
+        .difficulty-button.selected {
+            background-color: #ff0;
+            color: #000;
+            box-shadow: 0 0 15px #ff0;
+        }
+
+        #difficultyScreen .high-scores {
+            margin-top: 20px;
+            text-align: left;
+            font-size: 1rem;
+            border-top: 1px solid #0f0;
+            padding-top: 15px;
+        }
+        #difficultyScreen .high-scores h3 {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        #difficultyScreen .high-scores p {
+            margin: 5px 0;
+            white-space: pre;
+            font-family: 'Press Start 2P', cursive;
+        }
+
+    </style>
+</head>
+<body>
+    <div class="game-header">
+        <div id="highScoreDisplay">HIGH SCORE: N/A 0</div>
+        <div>SCORE: <span id="score">0</span></div>
+    </div>
+    <canvas id="gameCanvas" width="1040" height="580"></canvas>
+    <div class="game-footer">
+        <div>戦車残数：<span id="livesDisplay">3／3台</span></div>
+        <div style="text-align: center;">Space Key: Shoot　　　　Move: ◀️▶️　　　　　　　　</div>
+        <div>Press 'ESC' to Quit</div>
+    </div>
+
+    <!-- メッセージボックス -->
+    <div id="messageBox" class="message-box">
+        <h2 id="messageTitle"></h2>
+        <p id="messageText"></p>
+        <input type="text" id="nameInput" placeholder="名前を入力してください" style="display: none;">
+        <button id="okButton" class="button" style="display: none;">OK</button>
+        <button id="showDifficultyButton" class="button" style="display: none;">コース選択へ</button>
+    </div>
+
+    <!-- 難易度選択画面 -->
+    <div id="difficultyScreen" class="message-box">
+        <h2>コースを選択してください</h2>
+        <div>
+            <button id="beginnerBtn" class="button difficulty-button">Beginner</button>
+            <button id="intermediateBtn" class="button difficulty-button">Intermediate</button>
+            <button id="advancedBtn" class="button difficulty-button">Advanced</button>
+        </div>
+        <div class="high-scores">
+            <h3>HIGH SCORES</h3>
+            <p id="hsBeginner"></p>
+            <p id="hsIntermediate"></p>
+            <p id="hsAdvanced"></p>
+        </div>
+    </div>
+
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const scoreEl = document.getElementById('score');
+        const livesDisplayEl = document.getElementById('livesDisplay'); 
+        const highScoreDisplayEl = document.getElementById('highScoreDisplay');
+        
+        // メッセージボックス要素
+        const messageBox = document.getElementById('messageBox');
+        const messageTitle = document.getElementById('messageTitle');
+        const messageText = document.getElementById('messageText');
+        const nameInput = document.getElementById('nameInput');
+        const okButton = document.getElementById('okButton');
+        const showDifficultyButton = document.getElementById('showDifficultyButton');
+
+        // 難易度選択画面要素
+        const difficultyScreen = document.getElementById('difficultyScreen');
+        const beginnerBtn = document.getElementById('beginnerBtn');
+        const intermediateBtn = document.getElementById('intermediateBtn');
+        const advancedBtn = document.getElementById('advancedBtn');
+        const hsBeginnerEl = document.getElementById('hsBeginner');
+        const hsIntermediateEl = document.getElementById('hsIntermediate');
+        const hsAdvancedEl = document.getElementById('hsAdvanced');
+
+        let selectedDifficultyIndex = 0; // 0: beginner, 1: intermediate, 2: advanced
+        const difficultyButtons = [beginnerBtn, intermediateBtn, advancedBtn];
+        const difficulties = ['beginner', 'intermediate', 'advanced'];
+
+        let score = 0;
+        let lives = 3; // 残機数
+        const MAX_LIVES = 3; // 最大残機数を定数として定義
+        let gameRunning = false;
+        let gameWon = false;
+        let gameOver = false;
+        let isFirstLoad = true; // Flag for initial title screen
+
+        // 難易度とハイスコア管理
+        let currentDifficulty = 'beginner';
+        let lastDifficulty = localStorage.getItem('lastDifficulty') || 'beginner';
+        let highScores = JSON.parse(localStorage.getItem('highScores')) || {
+            beginner: { name: 'N/A', score: 0 },
+            intermediate: { name: 'N/A', score: 0 },
+            advanced: { name: 'N/A', score: 0 }
+        };
+
+        const difficultySettings = {
+            beginner: { invaderBulletSpeed: 3, invaderBulletInterval: 1000 },
+            intermediate: { invaderBulletSpeed: 5, invaderBulletInterval: 700 },
+            advanced: { invaderBulletSpeed: 8, invaderBulletInterval: 450 }
+        };
+        let invaderBulletSpeed = difficultySettings.beginner.invaderBulletSpeed;
+        let invaderBulletInterval = difficultySettings.beginner.invaderBulletInterval;
+
+
+        // Player
+        const player = {
+            x: canvas.width / 2 - 25,
+            y: canvas.height - 60,
+            width: 50,
+            height: 50,
+            speed: 5,
+            isMovingLeft: false,
+            isMovingRight: false,
+            isShooting: false,
+            direction: 1 // 1 for right, -1 for left
+        };
+
+        // Bullets
+        let bullets = [];
+        const bulletSpeed = 7;
+
+        // Invaders
+        let invaders = [];
+        const invaderWidth = 40;
+        const invaderHeight = 30;
+        const invaderRows = 5;
+        const invaderCols = 10;
+        const invaderGap = 20;
+        let invaderSpeedX = 2;
+        let invaderSpeedY = 15;
+        let invaderDirection = 1;
+
+        // Invader's bullets
+        let invaderBullets = [];
+        let lastInvaderBulletTime = 0;
+
+        // Floating Scores
+        let floatingScores = [];
+
+        // Background Stars
+        const stars = [];
+
+        // Image and Sound loading
+        const playerImage = new Image();
+        const playerShootingImage = new Image();
+        const darthVaderImage = new Image();
+        const enemyDeathSound = new Audio('images/sound_explosion.mp3'); // 敵、味方共通
+        
+        const ufoImage1 = new Image();
+        const ufoImage2 = new Image();
+        const ufoImage3 = new Image();
+        const ufoImage4 = new Image();
+        const ufoImage5 = new Image();
+        const ufoImages = [ufoImage1, ufoImage2, ufoImage3, ufoImage4, ufoImage5];
+
+        let imagesLoaded = 0;
+        const totalImages = 3 + ufoImages.length; 
+
+        function assetLoaded() {
+            imagesLoaded++;
+            if (imagesLoaded === totalImages) {
+                createStars();
+                showDifficultyScreen(); // 初期画面として難易度選択を表示
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        playerImage.onload = assetLoaded;
+        playerShootingImage.onload = assetLoaded;
+        darthVaderImage.onload = assetLoaded;
+        ufoImages.forEach(img => img.onload = assetLoaded);
+
+        playerImage.src = 'images/player.png';
+        playerShootingImage.src = 'images/player_shooting.jpg';
+        darthVaderImage.src = 'images/darthvader.png';
+        ufoImage1.src = 'images/1elian-ufo1.png';
+        ufoImage2.src = 'images/1elian-ufo2.png';
+        ufoImage3.src = 'images/3elian-ufo.png';
+        ufoImage4.src = 'images/blue_ufo.png';
+        ufoImage5.src = 'images/gray-ufo.png';
+
+
+        function createInvaders() {
+            invaders = [];
+            for (let row = 0; row < invaderRows; row++) {
+                for (let col = 0; col < invaderCols; col++) {
+                    const isVader = Math.random() < 0.1;
+                    let invaderImage = null;
+                    if (!isVader) {
+                        invaderImage = ufoImages[Math.floor(Math.random() * ufoImages.length)];
+                    }
+                    invaders.push({
+                        x: col * (invaderWidth + invaderGap) + invaderGap,
+                        y: row * (invaderHeight + invaderGap) + invaderGap + 30,
+                        width: invaderWidth,
+                        height: invaderHeight,
+                        alive: true,
+                        isVader: isVader,
+                        image: invaderImage
+                    });
+                }
+            }
+        }
+
+        // Drawing functions
+        function drawPlayer() {
+            const imageToDraw = player.isShooting ? playerShootingImage : playerImage;
+            ctx.save();
+            ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
+            ctx.scale(player.direction, 1);
+            ctx.drawImage(imageToDraw, -player.width / 2, -player.height / 2, player.width, player.height);
+            ctx.restore();
+        }
+        
+        function drawInvaders() {
+            invaders.forEach(invader => {
+                if (invader.alive) {
+                    if (invader.isVader) {
+                        ctx.drawImage(darthVaderImage, invader.x, invader.y, invader.width, invader.height);
+                    } else {
+                        ctx.drawImage(invader.image, invader.x, invader.y, invader.width, invader.height);
+                    }
+                }
+            });
+        }
+
+        function drawBullets() {
+            ctx.fillStyle = '#0f0';
+            bullets.forEach(bullet => {
+                ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+            });
+        }
+
+        function drawInvaderBullets() {
+            ctx.fillStyle = '#f00';
+            invaderBullets.forEach(bullet => {
+                ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+            });
+        }
+
+        function drawFloatingScores() {
+            floatingScores.forEach(fs => {
+                ctx.fillStyle = `rgba(255, 255, 0, ${fs.alpha})`;
+                ctx.font = '16px "Press Start 2P"';
+                ctx.fillText(fs.text, fs.x, fs.y);
+            });
+        }
+        
+        function drawBackground() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            stars.forEach(star => {
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
+                ctx.fill();
+            });
+        }
+
+        function drawUI() {
+            scoreEl.innerText = score;
+            livesDisplayEl.innerText = `${lives}／${MAX_LIVES}台`; 
+            const currentHighScore = highScores[currentDifficulty];
+            // 変更箇所: クラス名（難易度）を表示に追加
+            highScoreDisplayEl.innerText = `HIGH SCORE: ${currentDifficulty.charAt(0).toUpperCase() + currentDifficulty.slice(1)}: ${currentHighScore.name} ${currentHighScore.score}`;
+        }
+
+        // Update functions
+        function updatePlayer() {
+            if (player.isMovingLeft && player.x > 0) {
+                player.x -= player.speed;
+            }
+            if (player.isMovingRight && player.x + player.width < canvas.width) {
+                player.x += player.speed;
+            }
+        }
+
+        function updateBullets() {
+            bullets.forEach((bullet, index) => {
+                bullet.y -= bullet.speed;
+                if (bullet.y < 0) {
+                    bullets.splice(index, 1);
+                }
+            });
+        }
+        
+        function updateInvaderBullets() {
+            invaderBullets.forEach((bullet, index) => {
+                bullet.y += invaderBulletSpeed;
+                if (bullet.y > canvas.height) {
+                    invaderBullets.splice(index, 1);
+                }
+            });
+        }
+
+        function updateFloatingScores() {
+            for (let i = floatingScores.length - 1; i >= 0; i--) {
+                const fs = floatingScores[i];
+                fs.y -= 0.5;
+                fs.alpha -= 0.02;
+                if (fs.alpha <= 0) {
+                    floatingScores.splice(i, 1);
+                }
+            }
+        }
+
+        function updateInvaders() {
+            let changeDirection = false;
+            invaders.forEach(invader => {
+                if (invader.alive) {
+                    invader.x += invaderSpeedX * invaderDirection;
+                    if (invader.x + invader.width > canvas.width || invader.x < 0) {
+                        changeDirection = true;
+                    }
+                    if (invader.y + invader.height >= canvas.height - player.height) {
+                         // Invaderが最下部に到達した場合もゲームオーバー
+                         gameOver = true;
+                         gameRunning = false;
+                    }
+                }
+            });
+
+            if (changeDirection) {
+                invaderDirection *= -1;
+                invaders.forEach(invader => {
+                    invader.y += invaderSpeedY;
+                });
+            }
+        }
+
+        function invaderShoot(currentTime) {
+            if (gameRunning && currentTime - lastInvaderBulletTime > invaderBulletInterval) {
+                const aliveInvaders = invaders.filter(e => e.alive);
+                if (aliveInvaders.length > 0) {
+                    const randomInvader = aliveInvaders[Math.floor(Math.random() * aliveInvaders.length)];
+                    invaderBullets.push({
+                        x: randomInvader.x + randomInvader.width / 2,
+                        y: randomInvader.y + randomInvader.height,
+                        width: 5,
+                        height: 10,
+                        speed: invaderBulletSpeed
+                    });
+                    lastInvaderBulletTime = currentTime;
+                }
+            }
+        }
+
+        function checkCollisions() {
+            // Player bullet and invader
+            bullets.forEach((bullet, bIndex) => {
+                invaders.forEach(invader => {
+                    if (
+                        invader.alive &&
+                        bullet.x < invader.x + invader.width &&
+                        bullet.x + bullet.width > invader.x &&
+                        bullet.y < invader.y + invader.height &&
+                        bullet.y + bullet.height > invader.y
+                    ) {
+                        invader.alive = false;
+                        bullets.splice(bIndex, 1);
+                        
+                        enemyDeathSound.currentTime = 0;
+                        enemyDeathSound.play().catch(e => {});
+
+                        const scoreValue = invader.isVader ? 30 : 10;
+                        score += scoreValue;
+                        floatingScores.push({
+                            x: invader.x,
+                            y: invader.y,
+                            text: `+${scoreValue}`,
+                            alpha: 1
+                        });
+                    }
+                });
+            });
+
+            // Invader bullet and player
+            invaderBullets.forEach((bullet, bIndex) => {
+                if (
+                    bullet.x < player.x + player.width &&
+                    bullet.x + bullet.width > player.x &&
+                    bullet.y < player.y + player.height &&
+                    bullet.y + bullet.height > player.y
+                ) {
+                    invaderBullets.splice(bIndex, 1);
+                    lives--; // 残機を減らす
+                    enemyDeathSound.currentTime = 0; // プレイヤー撃墜音
+                    enemyDeathSound.play().catch(e => {});
+
+                    if (lives <= 0) { // 残機が0以下になったらゲームオーバー
+                        lives = 0; // ここでlivesを明示的に0に設定
+                        drawUI(); // UIを更新して0/3台を表示
+                        gameRunning = false;
+                        gameOver = true;
+                    }
+                }
+            });
+
+            // Check for win condition
+            if (!gameWon && invaders.every(invader => !invader.alive)) {
+                gameWon = true;
+                gameRunning = false;
+            }
+        }
+
+        function showMessage(title, text, showInput, showDifficultyBtn) {
+            messageTitle.innerText = title;
+            messageText.innerText = text;
+            nameInput.style.display = showInput ? 'block' : 'none';
+            nameInput.value = '';
+            okButton.style.display = showInput ? 'block' : 'none';
+            showDifficultyButton.style.display = showDifficultyBtn ? 'block' : 'none';
+            messageBox.style.display = 'block';
+        }
+
+        function handleGameEnd() {
+            const currentHighScore = highScores[currentDifficulty];
+            if (score > currentHighScore.score) {
+                showMessage('新ハイスコア！', `SCORE: ${score}！名前を入力してください。`, true, false);
+            } else {
+                const title = gameWon ? 'おめでとうございます！' : 'ゲームオーバー';
+                const text = gameWon ? 'すべてのインベーダーを倒しました！' : '残念ながらゲームオーバーです。';
+                showMessage(title, text, false, true);
+            }
+        }
+
+        function startGame(difficulty) {
+            if (isFirstLoad) {
+                isFirstLoad = false;
+            }
+            currentDifficulty = difficulty;
+            localStorage.setItem('lastDifficulty', currentDifficulty); // StartGame時にlastDifficultyを更新
+
+            const settings = difficultySettings[difficulty];
+            invaderBulletSpeed = settings.invaderBulletSpeed;
+            invaderBulletInterval = settings.invaderBulletInterval;
+
+            score = 0;
+            lives = MAX_LIVES; // MAX_LIVESで初期化
+            bullets = [];
+            invaderBullets = [];
+            floatingScores = [];
+            gameRunning = true;
+            gameOver = false;
+            gameWon = false;
+            lastInvaderBulletTime = 0;
+            player.x = canvas.width / 2 - player.width / 2;
+            player.isMovingLeft = false;
+            player.isMovingRight = false;
+            createInvaders();
+            difficultyScreen.style.display = 'none';
+            drawUI();
+        }
+
+        function showDifficultyScreen() {
+            const formatLine = (level, data) => {
+                const name = data.name.length > 8 ? data.name.substring(0, 8) : data.name;
+                const nameStr = name.padEnd(8, ' ');
+                const scoreStr = String(data.score).padStart(4, ' ');
+                const spacesAfterName = '      '; // 3 full-width spaces
+
+                const levelLabel = level.charAt(0).toUpperCase() + level.slice(1) + ':';
+                let paddingBeforeName;
+
+                if (level === 'intermediate') {
+                    paddingBeforeName = '   '; // Moved 1 space right
+                } else if (level === 'advanced') {
+                    paddingBeforeName = ' '.repeat(11); // Moved 1 space left
+                } else { // beginner
+                    paddingBeforeName = ' '.repeat(12);
+                }
+                
+                return `${levelLabel}${paddingBeforeName}${nameStr}${spacesAfterName}${scoreStr}`;
+            };
+
+            hsBeginnerEl.innerText = formatLine('beginner', highScores.beginner);
+            hsIntermediateEl.innerText = formatLine('intermediate', highScores.intermediate);
+            hsAdvancedEl.innerText = formatLine('advanced', highScores.advanced);
+            
+            // 全ての難易度ボタンから'selected'クラスを削除
+            document.querySelectorAll('.difficulty-button').forEach(btn => btn.classList.remove('selected'));
+            
+            // lastDifficultyに基づいて初期選択を設定
+            const initialSelectedIndex = difficulties.indexOf(lastDifficulty);
+            if (initialSelectedIndex !== -1) {
+                selectedDifficultyIndex = initialSelectedIndex;
+            } else {
+                selectedDifficultyIndex = 0; // デフォルトはBeginner
+            }
+            difficultyButtons[selectedDifficultyIndex].classList.add('selected');
+
+            difficultyScreen.style.display = 'block';
+            messageBox.style.display = 'none';
+        }
+
+        function createStars() {
+            for (let i = 0; i < 150; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    radius: Math.random() * 1.5,
+                    alpha: Math.random()
+                });
+            }
+        }
+
+        function gameLoop(currentTime) {
+            if (gameOver) {
+                // gameOverフラグが立った直後に、UIはすでに更新されているはずなので、
+                // handleGameEnd()を呼ぶ前に再度drawUI()を呼ぶ必要はない
+                handleGameEnd();
+                gameOver = false; // Prevent message from showing repeatedly
+            }
+
+            if (gameWon) {
+                handleGameEnd();
+                gameWon = false; // Prevent message from showing repeatedly
+            }
+
+            drawBackground();
+
+            if (gameRunning) {
+                drawPlayer();
+                drawInvaders();
+                drawBullets();
+                drawInvaderBullets();
+                drawFloatingScores();
+                drawUI(); // ゲーム実行中は常にUIを更新
+    
+                updatePlayer();
+                updateInvaders();
+                updateBullets();
+                updateInvaderBullets();
+                updateFloatingScores();
+                invaderShoot(currentTime);
+                checkCollisions();
+            } else if (isFirstLoad && difficultyScreen.style.display === 'none') { // 難易度選択画面が表示されていない場合のみタイトルを表示
+                // Draw title only on first load when game is not running
+                ctx.fillStyle = '#0f0';
+                ctx.font = 'bold 60px "Press Start 2P"'; 
+                ctx.textAlign = 'center';
+                ctx.fillText('インベーダーゲーム', canvas.width / 2, 90);
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Event Listeners
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (gameRunning) {
+                    gameRunning = false;
+                    gameOver = true;
+                    // ESCキーで強制終了の場合も残機を0に更新してUIに反映
+                    lives = 0;
+                    drawUI();
+                }
+                return; 
+            }
+
+            if (gameRunning) {
+                if (e.key === 'ArrowLeft' || e.key === 'Left') {
+                    player.isMovingLeft = true;
+                    player.direction = -1;
+                } else if (e.key === 'ArrowRight' || e.key === 'Right') {
+                    player.isMovingRight = true;
+                    player.direction = 1;
+                } else if ((e.key === ' ' || e.key === 'Spacebar') && !player.isShooting) {
+                    player.isShooting = true;
+                    bullets.push({
+                        x: player.x + player.width / 2 - 2.5,
+                        y: player.y,
+                        width: 5,
+                        height: 10,
+                        speed: bulletSpeed
+                    });
+                }
+            } else if (difficultyScreen.style.display === 'block') { // 難易度選択画面が表示されている場合
+                if (e.key === 'ArrowLeft' || e.key === 'Left') {
+                    difficultyButtons[selectedDifficultyIndex].classList.remove('selected');
+                    selectedDifficultyIndex = (selectedDifficultyIndex - 1 + difficultyButtons.length) % difficultyButtons.length;
+                    difficultyButtons[selectedDifficultyIndex].classList.add('selected');
+                } else if (e.key === 'ArrowRight' || e.key === 'Right') {
+                    difficultyButtons[selectedDifficultyIndex].classList.remove('selected');
+                    selectedDifficultyIndex = (selectedDifficultyIndex + 1) % difficultyButtons.length;
+                    difficultyButtons[selectedDifficultyIndex].classList.add('selected');
+                } else if (e.key === 'Enter') {
+                    startGame(difficulties[selectedDifficultyIndex]);
+                }
+            } else if (messageBox.style.display === 'block' && nameInput.style.display === 'block' && e.key === 'Enter') {
+                // ハイスコア入力画面でEnterを押したらOKボタンをクリック
+                okButton.click();
+            } else if (messageBox.style.display === 'block' && showDifficultyButton.style.display === 'block' && e.key === 'Enter') {
+                // ゲームオーバー/クリア画面でEnterを押したらコース選択へボタンをクリック
+                showDifficultyButton.click();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'Left') {
+                player.isMovingLeft = false;
+            } else if (e.key === 'ArrowRight' || e.key === 'Right') {
+                player.isMovingRight = false;
+            } else if (e.key === ' ' || e.key === 'Spacebar') {
+                player.isShooting = false;
+            }
+        });
+        
+        showDifficultyButton.addEventListener('click', () => {
+            showDifficultyScreen();
+        });
+        
+        okButton.addEventListener('click', () => {
+            const name = nameInput.value.trim() || '匿名';
+            highScores[currentDifficulty].name = name;
+            highScores[currentDifficulty].score = score;
+            localStorage.setItem('highScores', JSON.stringify(highScores));
+            
+            drawUI(); // ハイスコア更新後、画面左上の情報を即座に更新
+            showMessage('記録しました！', 'プレイしてくれてありがとうございます！', false, true);
+        });
+
+        beginnerBtn.addEventListener('click', () => startGame('beginner'));
+        intermediateBtn.addEventListener('click', () => startGame('intermediate'));
+        advancedBtn.addEventListener('click', () => startGame('advanced'));
+
+    </script>
+</body>
+</html>
